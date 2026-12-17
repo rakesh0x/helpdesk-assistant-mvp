@@ -25,3 +25,11 @@ npm run dev                   # http://localhost:3000
 ```
 
 Requires PostgreSQL with the `pgvector` extension, and a `helpdesk` database.
+
+## Deployment
+
+- **Database:** Neon Postgres (free plan), created through the Vercel Marketplace. Load content with the ingest CLI, with `DATABASE_URL` pointed at Neon.
+- **Backend:** Render web service from `render.yaml` (Dashboard → New → Blueprint). The build downloads the models, so cold starts don't. Set `DATABASE_URL`, `GROQ_API_KEY`, `USER_API_KEYS` and `ADMIN_API_KEYS` in the Render dashboard.
+- **Frontend:** Vercel project `helpdesk-mvp`, root directory `Frontend`. Set `BACKEND_URL` (the Render URL) and `HELPDESK_API_KEY` (the key part of a `USER_API_KEYS` entry) in Vercel.
+
+On Render's free plan the backend sleeps after 15 minutes idle, so the first question after a break takes about a minute.
