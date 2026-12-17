@@ -1,0 +1,8 @@
+category,attribute,value,unit,source
+expenses,refund_period,30,days,HR Policy §1
+notice_period,l1,30,days,Employee Handbook §1
+notice_period,l2,60,days,Employee Handbook §1
+notice_period,l3,90,days,Employee Handbook §1
+laptop_limit,l1,"INR 60,000",,Employee Handbook §2
+laptop_limit,l2,"INR 80,000",,Employee Handbook §2
+laptop_limit,l3,"INR 120,000",,"Policy table (updated 2026; handbook PDF still says INR 100,000)"
