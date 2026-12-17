@@ -108,7 +108,7 @@ def init_pool(database_url: str | None = None) -> ConnectionPool:
             open=True,
         )
     except psycopg.Error as exc:
-        raise DatabaseError(f"Could not initialise database at {url!r}: {exc}") from exc
+        raise DatabaseError(f"Could not initialise the database: {exc}") from exc
     return _pool
 
 
