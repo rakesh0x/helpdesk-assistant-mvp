@@ -1,0 +1,29 @@
+# Render Blueprint for the FastAPI backend (Backend/).
+# Dashboard: New -> Blueprint -> pick this repo. You'll be asked for the values marked sync: false.
+services:
+  - type: web
+    name: helpdesk-api
+    runtime: python
+    plan: free
+    region: singapore
+    rootDir: Backend
+    buildCommand: pip install -r requirements.txt && python warm_models.py
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      # Keep the downloaded models inside the project so they carry over from build to runtime.
+      - key: FASTEMBED_CACHE_PATH
+        value: /opt/render/project/src/Backend/.models
+      - key: DB_POOL_MAX
+        value: "5"
+      - key: DATABASE_URL        # Neon connection string (postgresql://...?sslmode=require)
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: USER_API_KEYS       # e.g. web:<long random key>; the frontend sends the key part
+        sync: false
+      - key: ADMIN_API_KEYS      # e.g. admin:<another long random key>
+        sync: false
