@@ -457,7 +457,7 @@ def run_turn(thread_id: str, user_id: str, message: str) -> dict:
     if getattr(snapshot, "interrupts", ()):
         # A new message while a ticket offer is pending counts as declining that offer (§6.2).
         graph.invoke(Command(resume="no"), _config(thread_id))
-        # pii redaction
+    # PII (§10): redact before anything else sees the message (guardrails, LLM, history, tickets, logs).
     redaction = pii.redact(message)
     alerts = pii.user_alerts(redaction)
     if redaction.found:

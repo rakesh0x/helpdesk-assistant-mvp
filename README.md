@@ -2,11 +2,29 @@
 
 A policy helpdesk chatbot. It answers from company documents with citations, and offers to raise a ticket when it can't.
 
+**Live demo:** https://helpdesk-mvp-eta.vercel.app
+
 - `Backend/`: FastAPI + LangGraph. Hybrid retrieval (pgvector + Postgres full-text, RRF, cross-encoder rerank), exact policy-value lookup, Groq `gpt-oss-120b`, prompt-injection guardrails, PII/secret redaction, tickets. See `Backend/README.md`.
 - `Frontend/`: Next.js chat UI built with [assistant-ui](https://github.com/assistant-ui/assistant-ui). See `Frontend/README.md`.
 - `SPEC.md`: the design spec.
 
-## Quick start
+## Run it with Docker
+
+Needs Docker and a free [Groq API key](https://console.groq.com/keys).
+
+```bash
+cp .env.example .env          # set GROQ_API_KEY
+docker compose up --build     # first build takes a few minutes (downloads the models)
+```
+
+Open http://localhost:3000. This starts Postgres with pgvector, the backend (http://localhost:8000)
+and the frontend, and on first start loads the sample policies from `Backend/sample_docs`.
+Try "What is the laptop limit for L3 employees?" or "How do I set up the VPN?".
+
+`docker compose down` stops everything and keeps the data; `docker compose down -v` also deletes it.
+Admin endpoints (upload documents, policy values) take `X-API-Key: <ADMIN_API_KEY>` from `.env`; see `Backend/README.md`.
+
+## Run without Docker
 
 ```bash
 # backend
@@ -32,4 +50,4 @@ Requires PostgreSQL with the `pgvector` extension, and a `helpdesk` database.
 - **Backend:** Render web service from `render.yaml` (Dashboard → New → Blueprint). The build downloads the models, so cold starts don't. Set `DATABASE_URL`, `GROQ_API_KEY`, `USER_API_KEYS` and `ADMIN_API_KEYS` in the Render dashboard.
 - **Frontend:** Vercel project `helpdesk-mvp`, root directory `Frontend`. Set `BACKEND_URL` (the Render URL) and `HELPDESK_API_KEY` (the key part of a `USER_API_KEYS` entry) in Vercel.
 
-On Render's free plan the backend sleeps after 15 minutes idle, so the first question after a break takes about a minute.
+On Render's free plan a service sleeps after 15 minutes idle; the backend pings its own `/health` every 10 minutes (`Backend/keepalive.py`) so it stays awake. Tickets can also be mirrored to a monday.com board (`MONDAY_API_TOKEN`, `MONDAY_BOARD_ID`).

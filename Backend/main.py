@@ -33,7 +33,6 @@ api = APIRouter(dependencies=[Depends(authenticate)])
 @public.get("/health")
 def health() -> dict:
     return {"status": "ok"}
-    print(user_api_key)
 
 
 @api.get("/me")
