@@ -9,6 +9,7 @@ from fastapi import APIRouter, FastAPI, Request
 from fastapi.responses import JSONResponse
 
 import db
+import keepalive
 from embeddings import ModelError
 from graph import EmptyMessage, NoPendingDecision, ThreadAccessError
 from ingest import IngestError
@@ -24,7 +25,9 @@ def _configure_logging() -> None:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     db.init_pool()
+    pinger = keepalive.start()
     yield
+    await keepalive.stop(pinger)
     db.close_pool()
 
 

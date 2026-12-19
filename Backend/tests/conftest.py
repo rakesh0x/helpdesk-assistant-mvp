@@ -20,6 +20,9 @@ os.environ.update({
     # Never reach the real monday.com API, even if Backend/.env has a token.
     "MONDAY_API_TOKEN": "",
     "MONDAY_BOARD_ID": "",
+    # Keep-alive pings stay off in tests.
+    "RENDER_EXTERNAL_URL": "",
+    "KEEPALIVE_URL": "",
 })
 
 from config import get_settings  # noqa: E402

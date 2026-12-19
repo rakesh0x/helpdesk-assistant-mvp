@@ -56,6 +56,12 @@ class Settings(BaseSettings):
     monday_board_id: str = ""
     monday_timeout_s: float = 15.0
 
+    # --- Keep-alive (keepalive.py) -----------------------------------------
+    # Render's free plan sleeps after 15 min idle; ping /health more often than that.
+    # The URL defaults to RENDER_EXTERNAL_URL (set by Render), so it is off when run elsewhere.
+    keepalive_interval_s: float = 600.0   # 0 disables
+    keepalive_url: str = ""
+
     # --- Auth -------------------------------------------------------------
     # Comma-separated "user_id:api_key" pairs.
     user_api_keys: str = ""
