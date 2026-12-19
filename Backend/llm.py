@@ -8,6 +8,7 @@ from __future__ import annotations
 import copy
 import logging
 import threading
+import time
 from typing import Any, TypeVar
 
 import groq
@@ -27,6 +28,14 @@ class LLMError(RuntimeError):
     """The model call failed, was refused, or returned unparseable output."""
 
 
+class RateLimited(LLMError):
+    """Groq's rate limit was hit; `retry_after_s` is how long Groq asked us to wait (if known)."""
+
+    def __init__(self, retry_after_s: float | None):
+        super().__init__("Groq rate limit reached")
+        self.retry_after_s = retry_after_s
+
+
 def get_client() -> groq.Groq:
     global _client
     if _client is None:
@@ -35,7 +44,11 @@ def get_client() -> groq.Groq:
                 settings = get_settings()
                 if not settings.groq_api_key:
                     raise LLMError("GROQ_API_KEY is not set (add it to Backend/.env or the environment)")
-                _client = groq.Groq(api_key=settings.groq_api_key, timeout=settings.llm_timeout_s)
+                # max_retries=0: the SDK would silently sleep through rate limits (often 10-20 s).
+                # Retries are handled in structured() instead.
+                _client = groq.Groq(
+                    api_key=settings.groq_api_key, timeout=settings.llm_timeout_s, max_retries=0
+                )
     return _client
 
 
@@ -61,11 +74,35 @@ def strict_json_schema(model: type[BaseModel]) -> dict[str, Any]:
     return walk(schema)
 
 
+def _retry_after_s(exc: groq.APIStatusError) -> float | None:
+    try:
+        return max(0.0, float(exc.response.headers.get("retry-after", "")))
+    except (TypeError, ValueError):
+        return None
+
+
+def _create_with_retry(**kwargs: Any) -> Any:
+    """One retry for a brief rate limit, a server error or a dropped connection; never a long wait."""
+    max_wait = get_settings().llm_rate_limit_max_wait_s
+    for attempt in (1, 2):
+        try:
+            return get_client().chat.completions.create(**kwargs)
+        except groq.RateLimitError as exc:
+            wait = _retry_after_s(exc)
+            if attempt == 2 or wait is None or wait > max_wait:
+                raise RateLimited(wait) from exc
+            time.sleep(wait)
+        except (groq.InternalServerError, groq.APIConnectionError):
+            if attempt == 2:
+                raise
+            time.sleep(0.5)
+
+
 def structured(system: str, user: str, schema: type[T], *, effort: str, max_tokens: int = 8000) -> T:
     """One chat completion whose reply is validated against `schema`."""
     settings = get_settings()
     try:
-        response = get_client().chat.completions.create(
+        response = _create_with_retry(
             model=settings.llm_model,
             messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
             response_format={
@@ -77,8 +114,6 @@ def structured(system: str, user: str, schema: type[T], *, effort: str, max_toke
         )
     except groq.AuthenticationError as exc:
         raise LLMError("Groq API key missing or invalid (GROQ_API_KEY)") from exc
-    except groq.RateLimitError as exc:
-        raise LLMError("Groq rate limit reached after retries") from exc
     except groq.APIStatusError as exc:
         raise LLMError(f"Groq API error {exc.status_code}: {exc.message}") from exc
     except groq.APIConnectionError as exc:

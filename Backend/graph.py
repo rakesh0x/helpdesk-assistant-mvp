@@ -18,6 +18,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, Send, interrupt
 
 import answer as answer_mod
+import answer_cache
 import classifier
 import guardrails
 import pii
@@ -82,6 +83,7 @@ class HelpdeskState(TypedDict, total=False):
     reply: str
     outcome: str
     guard: dict               # {"risk", "regex_risk", "classifier_risk", "matches"} for logging only
+    cache_hit: bool           # this turn was answered from answer_cache, with no LLM call
 
 
 # --------------------------------------------------------------------------- helpers
@@ -110,6 +112,7 @@ def _turn_reset() -> dict[str, Any]:
         "outcome": "",
         "value_lookups": [],
         "clarification_question": None,
+        "cache_hit": False,
     }
 
 
@@ -127,6 +130,19 @@ def classify_intent(state: HelpdeskState) -> dict:
              "matches": detection.matches}
     if detection.risk == guardrails.MALICIOUS:
         return _blocked(guard)
+
+    # A question already answered in full: reuse that answer, skipping every LLM call.
+    cached = answer_cache.get(query)
+    if cached is not None:
+        return {
+            **_turn_reset(),
+            **cached,
+            "cache_hit": True,
+            "outcome": "answered",
+            "clarification_count": 0,
+            "guard": guard,
+            "messages": [{"role": "user", "content": query}] + _assistant(cached["reply"]),
+        }
 
     result = classifier.classify(query, state.get("messages", []), list_policy_keys())
     # Layer 2 (§9): the classifier's own rating; the higher risk wins.
@@ -150,6 +166,8 @@ def classify_intent(state: HelpdeskState) -> dict:
 
 def route_by_intent(state: HelpdeskState):
     intents = state["intents"]
+    if state.get("cache_hit"):
+        return END
     if intents == [BLOCKED]:
         return "block_request"
     if intents == [classifier.NEEDS_CLARIFICATION]:
@@ -335,7 +353,7 @@ def build_graph(checkpointer=None):
         "classify_intent",
         route_by_intent,
         ["search_policy_docs", "lookup_policy_value", "direct_reply", "refuse", "ask_clarification",
-         "offer_ticket", "block_request"],
+         "offer_ticket", "block_request", END],
     )
     g.add_edge("search_policy_docs", "generate_answer")
     g.add_edge("lookup_policy_value", "generate_answer")
@@ -394,6 +412,7 @@ def _response(graph, thread_id: str) -> dict:
         "unanswered_parts": values.get("unanswered_parts", []),
         "ticket_id": values.get("ticket_id"),
         "interrupt": pending[0] if pending else None,
+        "_cache_hit": bool(values.get("cache_hit")),
         "_branches": values.get("branch_results", []),
         "_guard": values.get("guard", {}),
     }
@@ -411,6 +430,7 @@ def _log_turn(kind: str, response: dict, started: float) -> None:
             for b in response["_branches"]
         ],
         "outcome": response["outcome"],
+        "cache_hit": response["_cache_hit"],
         "injection_risk": response["_guard"].get("risk"),
         "ticket_id": response["ticket_id"],
         "latency_ms": round((time.perf_counter() - started) * 1000),
@@ -437,7 +457,7 @@ def run_turn(thread_id: str, user_id: str, message: str) -> dict:
     if getattr(snapshot, "interrupts", ()):
         # A new message while a ticket offer is pending counts as declining that offer (§6.2).
         graph.invoke(Command(resume="no"), _config(thread_id))
-    # PII (§10): redact before anything else sees the message (guardrails, LLM, history, tickets, logs).
+        # pii redaction
     redaction = pii.redact(message)
     alerts = pii.user_alerts(redaction)
     if redaction.found:
@@ -445,6 +465,10 @@ def run_turn(thread_id: str, user_id: str, message: str) -> dict:
     graph.invoke({"query": redaction.text, "user_id": user_id}, _config(thread_id))
     response = _response(graph, thread_id)
     _log_turn("chat_turn", response, started)
+    # Cache only complete answers to questions that had no personal data in them.
+    if (response["outcome"] == "answered" and response["status"] == "completed"
+            and not response["_cache_hit"] and not redaction.found):
+        answer_cache.put(redaction.text, {k: response[k] for k in ("reply", "answer", "citations", "intents")})
     public = _public(response, alerts)
     public["message"] = redaction.text   # what was actually processed; clients display/store this
     return public

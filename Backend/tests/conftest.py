@@ -132,3 +132,13 @@ def fake_llm(monkeypatch):
     fake = FakeLLM()
     monkeypatch.setattr(llm, "structured", fake)
     return fake
+
+
+@pytest.fixture(autouse=True)
+def _empty_answer_cache():
+    """Answers cached by one test must not be served to the next."""
+    import answer_cache
+
+    answer_cache.clear()
+    yield
+    answer_cache.clear()

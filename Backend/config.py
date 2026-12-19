@@ -42,6 +42,14 @@ class Settings(BaseSettings):
     classifier_effort: str = "low"     # Groq reasoning_effort: low | medium | high
     answer_effort: str = "medium"
     llm_timeout_s: float = 60.0
+    # On a rate limit (429), wait and retry once only if Groq asks for at most this long;
+    # otherwise fail straight away so the user gets a "try again" message instead of a hang.
+    llm_rate_limit_max_wait_s: float = 2.0
+
+    # --- Answer cache (answer_cache.py) --------------------------------------
+    answer_cache_enabled: bool = True
+    answer_cache_ttl_s: float = 3600.0
+    answer_cache_max_entries: int = 500
 
     # --- monday.com ticket sync (tickets.py); off unless both are set -------
     monday_api_token: str = ""

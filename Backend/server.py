@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import math
 from contextlib import asynccontextmanager
 
 from fastapi import APIRouter, FastAPI, Request
@@ -11,7 +12,7 @@ import db
 from embeddings import ModelError
 from graph import EmptyMessage, NoPendingDecision, ThreadAccessError
 from ingest import IngestError
-from llm import LLMError
+from llm import LLMError, RateLimited
 
 log = logging.getLogger("helpdesk")
 
@@ -47,6 +48,16 @@ def register_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(NoPendingDecision)
     async def _no_pending(_: Request, exc: NoPendingDecision):
         return _error(409, str(exc))
+
+    @app.exception_handler(RateLimited)
+    async def _rate_limited(_: Request, exc: RateLimited):
+        seconds = max(1, math.ceil(exc.retry_after_s)) if exc.retry_after_s is not None else None
+        log.warning("LLM rate limited (retry after %s s)", seconds)
+        when = f"in about {seconds} seconds" if seconds else "in a moment"
+        response = _error(429, f"The assistant is busy right now. Please try again {when}.")
+        if seconds:
+            response.headers["Retry-After"] = str(seconds)
+        return response
 
     @app.exception_handler(LLMError)
     async def _llm(_: Request, exc: LLMError):

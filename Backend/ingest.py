@@ -13,6 +13,7 @@ CLI:
 from __future__ import annotations
 
 import csv
+import functools
 import hashlib
 import io
 import json
@@ -30,6 +31,7 @@ import psycopg
 from config import get_settings
 from db import DatabaseError, get_conn
 from embeddings import ModelError, embed_passages
+import answer_cache
 import pii
 from guardrails import MALICIOUS, NONE, detect_injection
 
@@ -258,6 +260,18 @@ def chunk_pages(pages: list[tuple[int | None, str]], size: int, overlap: int) ->
 
 # --------------------------------------------------------------------------- indexing
 
+def _clears_answer_cache(fn):
+    """Cached answers were built from the old sources, so drop them whenever the sources change."""
+    @functools.wraps(fn)
+    def wrapper(*args, **kwargs):
+        try:
+            return fn(*args, **kwargs)
+        finally:
+            answer_cache.clear()
+    return wrapper
+
+
+@_clears_answer_cache
 def ingest_file(path: Path, source: str = "upload") -> IngestResult:
     """Index one file. Phase 1 (parse/chunk/embed) touches no DB rows; phase 2 is one transaction."""
     file_name = path.name
@@ -357,6 +371,7 @@ def ingest_files(paths: list[Path], source: str = "upload") -> list[IngestResult
     return results
 
 
+@_clears_answer_cache
 def delete_document(doc_id: str, remove_source_file: bool = True) -> IngestResult | None:
     with get_conn() as conn:
         row = conn.execute(
@@ -401,6 +416,7 @@ def _norm_key(text: str) -> str:
     return re.sub(r"\s+", "_", text.strip().lower())
 
 
+@_clears_answer_cache
 def load_policy_values_csv(text: str) -> int:
     """Upsert rows from CSV with header: category,attribute,value[,unit][,source]. Returns row count."""
     reader = csv.DictReader(io.StringIO(text))
