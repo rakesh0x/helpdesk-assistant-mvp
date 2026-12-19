@@ -43,6 +43,11 @@ class Settings(BaseSettings):
     answer_effort: str = "medium"
     llm_timeout_s: float = 60.0
 
+    # --- monday.com ticket sync (tickets.py); off unless both are set -------
+    monday_api_token: str = ""
+    monday_board_id: str = ""
+    monday_timeout_s: float = 15.0
+
     # --- Auth -------------------------------------------------------------
     # Comma-separated "user_id:api_key" pairs.
     user_api_keys: str = ""

@@ -17,6 +17,9 @@ os.environ.update({
     "SOURCE_DIR": _SOURCE,
     "USER_API_KEYS": "alice:alice-key,bob:bob-key",
     "ADMIN_API_KEYS": "admin:admin-key",
+    # Never reach the real monday.com API, even if Backend/.env has a token.
+    "MONDAY_API_TOKEN": "",
+    "MONDAY_BOARD_ID": "",
 })
 
 from config import get_settings  # noqa: E402

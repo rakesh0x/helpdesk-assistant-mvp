@@ -7,7 +7,7 @@ The backend MVP in `Backend/` implements this spec with the following simplifica
 | Spec says | MVP does |
 |---|---|
 | Scheduled job / file watcher re-indexes (§3.3) | Manual: `python ingest.py sync` or `POST /admin/sync` |
-| Zendesk / Intercom ticket (§6) | Row in a local `tickets` table (+ `ticket_comments`) |
+| Zendesk / Intercom ticket (§6) | Row in a local `tickets` table (+ `ticket_comments`), mirrored to a monday.com board item (comments as updates) when `MONDAY_API_TOKEN` / `MONDAY_BOARD_ID` are set |
 | `PostgresSaver` checkpointer (§2.2.6) | LangGraph `InMemorySaver` (conversations are lost on restart) |
 | Indexing-time conflict check (§5.1 rule 3) | Not implemented; the query-time conflict rule is |
 | Postgres MCP server (§5) | Direct read-only query behind the same fixed `get_policy_value` contract |

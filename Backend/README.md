@@ -78,7 +78,7 @@ fake, so the tests need no credentials and make no API calls.
 | `answer.py` | answer generation and code-enforced citations |
 | `llm.py` | Groq client wrapper: strict JSON-schema output, Pydantic validation, error mapping |
 | `graph.py` | LangGraph workflow (SPEC §2.2), turn runner, one JSON log line per turn |
-| `tickets.py` | local ticket store (MVP stand-in for Zendesk/Intercom) |
+| `tickets.py` | ticket store in Postgres, mirrored to a monday.com board item when `MONDAY_API_TOKEN` and `MONDAY_BOARD_ID` are set |
 | `embeddings.py` | local embedding and reranker models (fastembed) |
 | `guardrails.py` | prompt-injection guardrails: input sanitising, pattern detection, prompt isolation (SPEC §9) |
 | `pii.py` | PII and secret redaction with checksum validation; user alerts (SPEC §10) |

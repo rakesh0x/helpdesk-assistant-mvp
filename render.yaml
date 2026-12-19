@@ -23,6 +23,10 @@ services:
         sync: false
       - key: GROQ_API_KEY
         sync: false
+      - key: MONDAY_API_TOKEN    # optional: mirror tickets to a monday.com board
+        sync: false
+      - key: MONDAY_BOARD_ID
+        sync: false
       - key: USER_API_KEYS       # e.g. web:<long random key>; the frontend sends the key part
         sync: false
       - key: ADMIN_API_KEYS      # e.g. admin:<another long random key>

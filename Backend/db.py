@@ -78,6 +78,8 @@ CREATE TABLE IF NOT EXISTS tickets (
     status     TEXT NOT NULL DEFAULT 'open',
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+-- monday.com board item this ticket is mirrored to (NULL when sync is off or failed).
+ALTER TABLE tickets ADD COLUMN IF NOT EXISTS monday_item_id BIGINT;
 
 CREATE TABLE IF NOT EXISTS ticket_comments (
     id         BIGSERIAL PRIMARY KEY,
