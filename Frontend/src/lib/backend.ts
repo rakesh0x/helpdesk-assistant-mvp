@@ -6,7 +6,6 @@ const BACKEND_URL = process.env.BACKEND_URL ?? "http://localhost:8000";
 
 export async function forward(path: string, body: unknown): Promise<Response> {
   const key = process.env.HELPDESK_API_KEY;
-  console.log(key);
   if (!key) {
     return Response.json(
       { detail: "The assistant isn't configured: set HELPDESK_API_KEY in Frontend/.env.local." },
