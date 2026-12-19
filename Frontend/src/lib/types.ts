@@ -93,3 +93,19 @@ export interface Thread {
   updatedAt: number;
 }
 
+export interface VoiceAdapter {
+  state: 'idle' | 'connecting' | 'listening' | 'thinking' | 'speaking' | 'error';
+  inputVolume: number;
+  outputVolume: number;
+}
+
+// Full Web Speech types come from @types/dom-speech-recognition. assistant-ui also declares
+// window.SpeechRecognition with a cut-down type (no onresult/onerror/onend); declaring it here
+// with the full type makes window.SpeechRecognition expose every handler. Keep these optional:
+// assistant-ui's declarations are optional and all declarations must use the same modifiers.
+declare global {
+  interface Window {
+    SpeechRecognition?: typeof SpeechRecognition;
+    webkitSpeechRecognition?: typeof SpeechRecognition;
+  }
+}

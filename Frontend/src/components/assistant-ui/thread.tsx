@@ -9,10 +9,17 @@ import {
   ThreadListItemPrimitive,
   ThreadListPrimitive,
   ThreadPrimitive,
+  useAui,
+  useAuiState,
 } from "@assistant-ui/react";
 import { MarkdownTextPrimitive } from "@assistant-ui/react-markdown";
-import { ArrowDownIcon, ArrowUpIcon, CheckIcon, CopyIcon, PlusIcon, TrashIcon } from "lucide-react";
+import { ArrowDownIcon, ArrowUpIcon, CheckIcon, CopyIcon, MicIcon, PlusIcon, TrashIcon, XIcon } from "lucide-react";
+import { Orb } from "orb-ui";
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import remarkGfm from "remark-gfm";
+import type { VoiceAdapter } from "@/lib/types";
+import { isSpeechSupported, speak, speechtrans, stopSpeaking, toSpeakable } from "@/lib/voice";
 
 // Everything on screen is an assistant-ui primitive; this file only arranges and styles them.
 
@@ -89,6 +96,7 @@ function Suggestions({ wide }: { wide?: boolean }) {
 }
 
 function Composer() {
+  const [voiceOn, setVoiceOn] = useState(false);
   return (
     <ComposerPrimitive.Root className="flex w-full items-end gap-2 rounded-3xl border border-border bg-background px-3 py-2 shadow-sm focus-within:ring-2 focus-within:ring-ring">
       <ComposerPrimitive.Input
@@ -98,9 +106,19 @@ function Composer() {
         placeholder="Ask an IT or HR policy question…"
         className="max-h-40 flex-1 resize-none bg-transparent px-2 py-1.5 text-foreground outline-none placeholder:text-muted-foreground"
       />
+      <button
+        type="button"
+        aria-label={voiceOn ? "Stop voice" : "Start voice"}
+        aria-pressed={voiceOn}
+        onClick={() => setVoiceOn((on) => !on)}
+        className="grid size-9 shrink-0 place-items-center overflow-hidden rounded-full text-muted-foreground transition hover:bg-muted hover:text-foreground"
+      >
+        <MicIcon className="size-4" />
+      </button>
+      {voiceOn && <VoiceOverlay onClose={() => setVoiceOn(false)} />}
       <ComposerPrimitive.Send
         aria-label="Send"
-        className="grid size-9 place-items-center rounded-full bg-foreground text-background transition hover:opacity-80 disabled:opacity-30"
+        className="grid size-9 shrink-0 place-items-center rounded-full bg-foreground text-background transition hover:opacity-80 disabled:opacity-30"
       >
         <ArrowUpIcon className="size-4" />
       </ComposerPrimitive.Send>
@@ -176,5 +194,191 @@ export function ThreadList() {
       </ThreadListPrimitive.New>
       <ThreadListPrimitive.Items>{() => <ThreadListItem />}</ThreadListPrimitive.Items>
     </ThreadListPrimitive.Root>
+  );
+}
+
+function VoiceAgentStatus({ state, inputVolume, outputVolume }: VoiceAdapter) {
+  return <Orb signal={{ state, inputVolume, outputVolume }} theme="circle" size={220} />;
+}
+
+type VoicePhase = VoiceAdapter["state"];
+
+const PHASE_LABEL: Record<VoicePhase, string> = {
+  idle: "",
+  connecting: "Connecting…",
+  listening: "Listening…",
+  thinking: "Thinking…",
+  speaking: "",
+  error: "",
+};
+
+// Full-screen voice mode: frosted glass over the chat, orb in the centre, close at the bottom.
+// Loop: listen → send the transcript as a chat message → wait for the reply → read it aloud → listen again.
+// Messages go through the normal thread, so the proxy, guardrails, redaction and tickets all apply.
+function VoiceOverlay({ onClose }: { onClose: () => void }) {
+  const aui = useAui();
+  const isRunning = useAuiState((s) => s.thread.isRunning);
+  const lastMessage = useAuiState((s) => s.thread.messages.at(-1));
+
+  const [phase, setPhaseState] = useState<VoicePhase>("connecting");
+  const [caption, setCaption] = useState("");
+  const [error, setError] = useState("");
+  /** False while the reply's audio is still being prepared. */
+
+  // Speech callbacks fire outside React's render cycle, so they read the phase from a ref.
+  const phaseRef = useRef<VoicePhase>("connecting");
+  const closedRef = useRef(false);
+  const sawRunningRef = useRef(false);
+  const recognitionRef = useRef<SpeechRecognition | null>(null);
+  const listenRef = useRef<() => void>(() => {});
+  // useAui() can return a new object on re-render; keep the latest without restarting the mic.
+  const auiRef = useRef(aui);
+  useEffect(() => {
+    auiRef.current = aui;
+  }, [aui]);
+
+  useEffect(() => {
+    const fail = (message: string) => {
+      phaseRef.current = "error";
+      setPhaseState("error");
+      setError(message);
+    };
+
+    listenRef.current = () => {
+      if (closedRef.current) return;
+      if (!isSpeechSupported()) return fail("Voice isn't supported in this browser. Try Chrome, Edge or Safari.");
+      phaseRef.current = "listening";
+      setPhaseState("listening");
+      setCaption("");
+      // Events from an older recogniser (aborted on close or a dev remount) are ignored.
+      const isCurrent = () => !closedRef.current && recognitionRef.current === rec;
+      const rec = speechtrans({
+        onInterim: (text) => {
+          if (isCurrent()) setCaption(text);
+        },
+        onFinal: (text) => {
+          if (!isCurrent()) return;
+          setCaption(text);
+          phaseRef.current = "thinking";
+          setPhaseState("thinking");
+          sawRunningRef.current = false;
+          auiRef.current.thread().append(text);
+        },
+        onError: (code) => {
+          if (!isCurrent()) return;
+          if (code === "not-allowed" || code === "service-not-allowed") {
+            fail("Microphone access is blocked. Allow it in your browser settings, then try again.");
+          } else if (code === "audio-capture") {
+            fail("No microphone was found.");
+          } else if (code === "network") {
+            fail("Speech recognition needs an internet connection.");
+          }
+        },
+        // Silence ends recognition without a transcript: keep listening.
+        onEnd: () => {
+          if (isCurrent() && phaseRef.current === "listening") listenRef.current();
+        },
+      });
+      recognitionRef.current = rec;
+    };
+
+    closedRef.current = false;
+    // Start downloading the voice model while the user is still talking.
+    listenRef.current();
+
+    return () => {
+      closedRef.current = true;
+      recognitionRef.current?.abort();
+      recognitionRef.current = null;
+      stopSpeaking();
+    };
+  }, []);
+
+  // When the reply arrives, read it aloud, then listen again.
+  useEffect(() => {
+    if (phaseRef.current !== "thinking") return;
+    if (isRunning) {
+      sawRunningRef.current = true;
+      return;
+    }
+    if (!sawRunningRef.current || lastMessage?.role !== "assistant") return;
+
+    const reply = toSpeakable(lastMessage.content.map((part) => (part.type === "text" ? part.text : "")).join(""));
+    phaseRef.current = "speaking";
+    setPhaseState("speaking");
+    setCaption(reply);
+    void speak(reply).then(() => {
+      if (phaseRef.current === "speaking") listenRef.current();
+    });
+  }, [isRunning, lastMessage]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  // Tap the orb while it's talking to cut it off and speak instead.
+  const interrupt = () => {
+    if (phaseRef.current !== "speaking") return;
+    stopSpeaking();
+  };
+
+  const status = phase === "error" ? error : PHASE_LABEL[phase];
+
+  return createPortal(
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Voice mode"
+      className="voice-overlay fixed inset-0 z-50 flex flex-col items-center justify-center gap-10 bg-background/40 px-6 backdrop-blur-2xl backdrop-saturate-150"
+    >
+      <div className="relative grid place-items-center">
+        <div className="absolute size-72 rounded-full bg-foreground/5 blur-3xl" aria-hidden />
+        <button
+          type="button"
+          onClick={interrupt}
+          aria-label={phase === "speaking" ? "Stop talking" : "Voice status"}
+          className="relative grid size-64 place-items-center rounded-full border border-white/20 bg-white/10 shadow-2xl ring-1 ring-black/5 backdrop-blur-md dark:border-white/10 dark:bg-white/5"
+        >
+          <VoiceAgentStatus
+            state={phase}
+            inputVolume={phase === "listening" ? 0.5 : 0}
+            outputVolume={phase === "speaking" ? 0.7 : 0}
+          />
+        </button>
+      </div>
+
+      <div className="flex min-h-16 max-w-xl flex-col items-center gap-2 text-center" aria-live="polite">
+        {caption && phase !== "error" && (
+          <p className="line-clamp-3 text-lg text-foreground">{caption}</p>
+        )}
+        {status && (
+          <p className={phase === "error" ? "text-sm text-red-500" : "text-sm text-muted-foreground"}>{status}</p>
+        )}
+        {phase === "error" && (
+          <button
+            type="button"
+            onClick={() => {
+              setError("");
+              listenRef.current();
+            }}
+            className="mt-1 rounded-full border border-white/20 bg-white/10 px-4 py-1.5 text-sm text-foreground backdrop-blur-md hover:bg-white/20"
+          >
+            Try again
+          </button>
+        )}
+      </div>
+
+      <button
+        type="button"
+        onClick={onClose}
+        aria-label="End voice"
+        className="absolute bottom-10 grid size-14 place-items-center rounded-full border border-white/20 bg-white/10 text-foreground shadow-lg backdrop-blur-md transition hover:bg-white/20 dark:border-white/10"
+      >
+        <XIcon className="size-5" />
+      </button>
+    </div>,
+    document.body,
   );
 }

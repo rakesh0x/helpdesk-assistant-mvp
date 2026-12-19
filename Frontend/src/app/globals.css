@@ -53,3 +53,12 @@ body {
 .aui-md pre code { background: none; padding: 0; }
 .aui-md table { margin: 0.6rem 0; border-collapse: collapse; font-size: 0.9em; }
 .aui-md th, .aui-md td { border: 1px solid var(--border); padding: 0.3rem 0.6rem; text-align: left; }
+
+/* Voice mode overlay fades in over the chat. */
+@keyframes voice-overlay-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.voice-overlay {
+  animation: voice-overlay-in 200ms ease-out;
+}
