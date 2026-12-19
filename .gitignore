@@ -1,3 +1,6 @@
 data/
 .DS_Store
 grill-me/
+
+# Local docker compose settings (copy of .env.example with real keys)
+.env
