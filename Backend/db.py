@@ -8,7 +8,7 @@ from typing import Iterator
 import psycopg
 from pgvector.psycopg import register_vector
 from psycopg.rows import dict_row
-from psycopg_pool import ConnectionPool
+from psycopg_pool import ConnectionPool, PoolTimeout
 
 from config import get_settings
 
@@ -106,6 +106,10 @@ def init_pool(database_url: str | None = None) -> ConnectionPool:
             min_size=settings.db_pool_min,
             max_size=settings.db_pool_max,
             configure=_configure,
+            # Neon closes idle connections when its compute suspends. Check each borrowed
+            # connection so the pool discards a dead one and opens a fresh one instead of
+            # handing it to a request (which used to surface as "Database unavailable").
+            check=ConnectionPool.check_connection,
             kwargs={"row_factory": dict_row},
             open=True,
         )
@@ -128,5 +132,11 @@ def get_conn() -> Iterator[psycopg.Connection]:
     try:
         with pool.connection() as conn:
             yield conn
-    except psycopg.OperationalError as exc:
+    except (psycopg.OperationalError, PoolTimeout) as exc:
         raise DatabaseError(f"Database unavailable: {exc}") from exc
+
+
+def ping() -> None:
+    """Run a trivial query, waking a suspended database if necessary (keepalive.py)."""
+    with get_conn() as conn:
+        conn.execute("SELECT 1")

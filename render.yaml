@@ -19,6 +19,10 @@ services:
         value: /opt/render/project/src/Backend/.models
       - key: DB_POOL_MAX
         value: "5"
+      # Neon suspends after 5 min idle; ping the database every 4 min so the pool never
+      # holds a connection that Neon has already closed.
+      - key: KEEPALIVE_DB_INTERVAL_S
+        value: "240"
       - key: DATABASE_URL        # Neon connection string (postgresql://...?sslmode=require)
         sync: false
       - key: GROQ_API_KEY

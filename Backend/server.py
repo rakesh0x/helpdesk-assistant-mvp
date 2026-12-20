@@ -25,9 +25,9 @@ def _configure_logging() -> None:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     db.init_pool()
-    pinger = keepalive.start()
+    pingers = keepalive.start()
     yield
-    await keepalive.stop(pinger)
+    await keepalive.stop(pingers)
     db.close_pool()
 
 

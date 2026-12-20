@@ -50,4 +50,4 @@ Requires PostgreSQL with the `pgvector` extension, and a `helpdesk` database.
 - **Backend:** Render web service from `render.yaml` (Dashboard → New → Blueprint). The build downloads the models, so cold starts don't. Set `DATABASE_URL`, `GROQ_API_KEY`, `USER_API_KEYS` and `ADMIN_API_KEYS` in the Render dashboard.
 - **Frontend:** Vercel project `helpdesk-mvp`, root directory `Frontend`. Set `BACKEND_URL` (the Render URL) and `HELPDESK_API_KEY` (the key part of a `USER_API_KEYS` entry) in Vercel.
 
-On Render's free plan a service sleeps after 15 minutes idle; the backend pings its own `/health` every 10 minutes (`Backend/keepalive.py`) so it stays awake. Tickets can also be mirrored to a monday.com board (`MONDAY_API_TOKEN`, `MONDAY_BOARD_ID`).
+On Render's free plan a service sleeps after 15 minutes idle; the backend pings its own `/health` every 10 minutes (`Backend/keepalive.py`) so it stays awake. The same loop runs a `SELECT 1` every 4 minutes so Neon does not suspend and leave the pool with closed connections. Tickets can also be mirrored to a monday.com board (`MONDAY_API_TOKEN`, `MONDAY_BOARD_ID`).

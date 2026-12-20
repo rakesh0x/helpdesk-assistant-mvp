@@ -59,7 +59,11 @@ class Settings(BaseSettings):
     # --- Keep-alive (keepalive.py) -----------------------------------------
     # Render's free plan sleeps after 15 min idle; ping /health more often than that.
     # The URL defaults to RENDER_EXTERNAL_URL (set by Render), so it is off when run elsewhere.
-    keepalive_interval_s: float = 600.0   # 0 disables
+    keepalive_interval_s: float = 600.0   # 0 disables the HTTP ping
+    # Neon's free plan suspends after 5 min idle and closes its connections. Ping the database
+    # more often than that so the pool never holds a connection that Neon has already dropped.
+    # Must stay below 300 s; 0 disables the database ping.
+    keepalive_db_interval_s: float = 240.0
     keepalive_url: str = ""
 
     # --- Auth -------------------------------------------------------------
